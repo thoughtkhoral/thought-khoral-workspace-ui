@@ -13,6 +13,7 @@ import './ChatStream.css';
 import { MentionComposer } from './MentionComposer';
 import { mentionTokens } from './mentions';
 import type { AgentConversation } from './useAgentConversation';
+import type { PiRoomTurn } from './usePiRoomTurn';
 
 export interface ChatStreamProps {
   messages: readonly RoomMessage[];
@@ -21,6 +22,7 @@ export interface ChatStreamProps {
   participants: readonly RoomParticipant[];
   onSendMessage: (values: ChatSendValues) => void | boolean | Promise<void | boolean>;
   conversation?: AgentConversation;
+  pi?: PiRoomTurn;
   onCommand?: (command: 'decisions') => void;
   canManageDecisions?: boolean;
   isConnected: boolean;
@@ -36,6 +38,7 @@ export function ChatStream({
   canManageDecisions = false,
   isConnected,
   conversation,
+  pi,
 }: ChatStreamProps) {
   const [commandError, setCommandError] = useState<string | null>(null);
 
@@ -194,7 +197,7 @@ export function ChatStream({
             {commandError}
           </Alert>
         )}
-        <MentionComposer participants={participants} isConnected={isConnected} onSend={submitMessage} conversation={conversation} />
+        <MentionComposer participants={participants} isConnected={isConnected} onSend={submitMessage} conversation={conversation} pi={pi} />
       </ChatbotFooter>
     </Chatbot>
   );
