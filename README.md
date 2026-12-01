@@ -1,5 +1,13 @@
 # ThoughtKhoral workspace UI
 
+## Implementation status
+
+The `pi-room-browser` candidate lets admitted humans select Pi or type
+`@pi-agent` for a room-wide turn. It keeps private drafts and reuses the
+request ID across a socket reconnect. Safari verified two fixture humans and
+two shared replies with synthetic signed tokens and a loopback mock.
+[Project specifications](.ai/specs/README.md#pi-room-text-turn-candidate) · [Documentation index](docs/README.md)
+
 [Project documentation](docs/README.md) · [Documentation requirements](.ai/specs/what/public-documentation.md)
 
 ## Current workspace context — 2026-11-20
