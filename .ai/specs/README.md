@@ -1,5 +1,11 @@
 # ThoughtKhoral workspace UI specifications
 
+## Current applicability
+
+The canonical UI contains the released Codex consumer. The admitted Pi
+composer is on local branch `pi-room-browser`.
+[Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
+
 ## Current workspace state — 2026-11-20
 
 Released-v1.1 defaults consumption is implemented and reviewed at local source `29a940012adfeb796f59c5b89b00cab7a4d0df68`. It preserves historical vendors and the dependency lock; 193 tests passed with one intentional composed skip, plus TypeScript/build and pin/tamper checks. This is component evidence, not real-browser or provider acceptance.

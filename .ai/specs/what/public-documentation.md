@@ -22,6 +22,10 @@ apply. Documentation cannot approve implementation, publication or activation.
 
 ## Acceptance criteria
 
+- Describe the Pi composer only where it is present. Document broker
+  admission, shared delivery, draft retention, reconnect retry and rendering
+  from persisted room events. Attribute browser fixture results to the actual
+  authentication and provider configuration.
 - Update applicable documentation specs and accepted evidence first, then
   maintain these authored Markdown pages. CI validates; it does not generate
   prose or rewrite specifications.
