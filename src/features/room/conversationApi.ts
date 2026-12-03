@@ -10,7 +10,11 @@ import { mentionTokens } from './mentions';
 export const PROFILE_VERSION = 'thought-khoral.agent-conversation.v1' as const;
 export const CODEX_AGENT_ID = '74686f75-6768-746b-686f-72616c000004' as const;
 export function isDirectCodexMention(text: string, mentions: readonly ChatMention[]): boolean {
-  if (!mentions.some(mention => mention.type === 'participant' && mention.id === CODEX_AGENT_ID && mention.token === 'codex-agent')) return false;
+  return isDirectAgentMention(text, mentions, CODEX_AGENT_ID, 'codex-agent');
+}
+
+export function isDirectAgentMention(text: string, mentions: readonly ChatMention[], agentId: string, token: string): boolean {
+  if (!mentions.some(mention => mention.type === 'participant' && mention.id === agentId && mention.token === token)) return false;
   let quote = '';
   let codeDelimiter = 0;
   let fence: { character: string; length: number } | null = null;
@@ -56,7 +60,7 @@ export function isDirectCodexMention(text: string, mentions: readonly ChatMentio
     }
     visible += '\n';
   }
-  return mentionTokens(visible).some(mention => mention.token === 'codex-agent');
+  return mentionTokens(visible).some(mention => mention.token === token);
 }
 export interface ConversationAdmission {
   profileVersion: typeof PROFILE_VERSION;
@@ -399,7 +403,7 @@ export function parseProfileJson(source: string): unknown {
     return invalid();
   }
 }
-async function readResponse(response: Response): Promise<unknown> {
+export async function readResponse(response: Response): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) throw new ConversationError('unexpected');
   const decoder = new TextDecoder('utf-8', { fatal: true });

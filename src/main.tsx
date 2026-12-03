@@ -20,6 +20,7 @@ declare global {
       createSocket: AuthenticatedSocketFactory;
       socketUrl?: string;
       conversationAdmission?: ConversationAdmission;
+      piRoomTurns?: boolean;
       onEnterRoom?: (roomId: string) => void;
       onLeaveRoom?: () => void;
     };

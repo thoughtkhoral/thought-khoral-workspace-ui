@@ -32,6 +32,7 @@ import { AgentTaskComposer } from './AgentTaskComposer';
 import { CODEX_AGENT_ID, createConversationApi, readConversationAdmission } from './conversationApi';
 import { CodexConversationControls } from './CodexConversationControls';
 import { useAgentConversation } from './useAgentConversation';
+import { usePiRoomTurn } from './usePiRoomTurn';
 import {
   useRoomSocket,
   type AuthenticatedSocketFactory,
@@ -50,6 +51,7 @@ export interface RoomPageProps {
   createSocket: AuthenticatedSocketFactory;
   socketUrl?: string;
   conversationAdmission?: unknown;
+  piRoomTurns?: boolean;
   onEnterRoom?: (roomId: string) => void;
   onLeaveRoom?: () => void;
 }
@@ -61,6 +63,7 @@ export function RoomPage({
   createSocket,
   socketUrl,
   conversationAdmission,
+  piRoomTurns,
   onEnterRoom,
   onLeaveRoom,
 }: RoomPageProps) {
@@ -105,6 +108,7 @@ export function RoomPage({
     reasoningEffort: admission?.reasoningEffort === true,
   });
   const canUseCodex = Boolean(admission && canStartAgentTasks);
+  const pi = usePiRoomTurn(activeRoomId, Boolean(piRoomTurns && canStartAgentTasks), getAccessToken);
 
   const rememberMutation = (
     requestId: string | false,
@@ -277,6 +281,7 @@ export function RoomPage({
                 <StackItem isFilled>
                   <ChatStream
                     conversation={canUseCodex ? codex : undefined}
+                    pi={pi.admitted ? pi : undefined}
                     messages={room.messages}
                     tasks={room.tasks}
                     sourceEvents={events}

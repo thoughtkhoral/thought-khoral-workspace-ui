@@ -3,13 +3,18 @@
 ## Implementation status
 
 The canonical UI contains the released Codex consumer. The provider-isolated
-Codex browser retry passed with two fixture humans. The admitted Pi composer
-is on the local `pi-room-browser` candidate.
+Codex browser retry passed with two fixture humans. The opt-in Pi composer
+lets admitted humans select Pi or type `@pi-agent` for a room-wide turn. It
+retains private drafts and reuses the request ID across socket reconnects.
+Safari verified two fixture humans and two shared replies using synthetic
+signed tokens and a loopback mock.
 [Project specifications](.ai/specs/README.md#current-applicability) · [Documentation index](docs/README.md)
 
 [Project documentation](docs/README.md) · [Documentation requirements](.ai/specs/what/public-documentation.md)
 
-## Current workspace context — 2026-11-20
+<a id="current-workspace-context--2026-11-20"></a>
+
+## Codex workspace checkpoint — 2026-11-20
 
 Released-v1.1 defaults consumption is implemented and reviewed at local source `29a940012adfeb796f59c5b89b00cab7a4d0df68`. It preserves historical vendors and the dependency lock; 193 tests passed with one intentional composed skip, plus TypeScript/build and pin/tamper checks. This is component evidence, not real-browser or provider acceptance.
 
