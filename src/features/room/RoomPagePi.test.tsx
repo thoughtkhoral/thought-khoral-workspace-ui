@@ -61,9 +61,15 @@ it('publishes quoted mentions as ordinary chat and holds drafts with targeted Pi
   const { socket } = await enter(fetcher);
   await screen.findByRole('option', { name: 'Pi Agent' });
   send('Please quote "@pi-agent"');
-  expect(socket.sent.some(item => JSON.parse(item).method === 'chat.send')).toBe(true);
+  const chatRequests = () => socket.sent.map(item => JSON.parse(item)).filter(item => item.method === 'chat.send');
+  expect(chatRequests()).toEqual([expect.objectContaining({
+    params: expect.objectContaining({ text: 'Please quote "@pi-agent"', mentions: [], delivery: 'room' }),
+  })]);
   await waitFor(() => expect((screen.getByRole('combobox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe(''));
   fireEvent.change(screen.getByRole('combobox', { name: 'Message delivery' }), { target: { value: 'mentioned' } });
+  send('Keep this quote "@pi-agent"');
+  expect(chatRequests()).toHaveLength(1);
+  expect((screen.getByRole('combobox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe('Keep this quote "@pi-agent"');
   send('@pi-agent private fixture draft');
   await screen.findByText(/Pi replies are shared with everyone/);
   expect((screen.getByRole('combobox', { name: 'Message' }) as HTMLTextAreaElement).value).toContain('private fixture draft');

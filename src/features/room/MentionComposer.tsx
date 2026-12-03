@@ -44,16 +44,22 @@ function selectedMentions(value: string, options: readonly MentionOption[]): Cha
 }
 
 export function MentionComposer({ participants, isConnected, onSend, conversation, pi }: MentionComposerProps) {
-  const options = useMemo(() => {
-    const list = participants.filter(participant => !pi || participant.id !== PI_AGENT_ID);
-    const available = pi ? [...list, { id: PI_AGENT_ID, displayName: 'Pi Agent', role: 'agent' as const, online: true }] : list;
-    return mentionOptions(available).map(option => {
-      if (option.type !== 'participant' || option.participant.role !== 'agent') return option;
-      if (conversation && option.participant.id === CODEX_AGENT_ID) return { ...option, token: 'codex-agent' };
-      if (pi && option.participant.id === PI_AGENT_ID) return { ...option, token: PI_TOKEN };
-      return option;
-    });
-  }, [participants, Boolean(conversation), Boolean(pi)]);
+  const brokerOptions = useMemo(() => mentionOptions(participants).map(option => {
+    if (conversation && option.type === 'participant' &&
+        option.participant.role === 'agent' && option.participant.id === CODEX_AGENT_ID) {
+      return { ...option, token: 'codex-agent' };
+    }
+    return option;
+  }), [participants, Boolean(conversation)]);
+  const options = useMemo<MentionOption[]>(() => {
+    if (!pi) return brokerOptions;
+    // Admission enables Pi invocation before Pi appears in the broker roster.
+    return [{
+      type: 'participant',
+      participant: { id: PI_AGENT_ID, displayName: 'Pi Agent', role: 'agent', online: true },
+      token: PI_TOKEN,
+    }, ...brokerOptions.filter(option => option.token !== PI_TOKEN)];
+  }, [brokerOptions, Boolean(pi)]);
   const [text, setText] = useState('');
   const [cursor, setCursor] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -117,10 +123,21 @@ export function MentionComposer({ participants, isConnected, onSend, conversatio
       setSendError('Codex conversations are available to everyone in the room. Choose room delivery.');
       return;
     }
+    const rosterHasPiOption = brokerOptions.some(option =>
+      option.type === 'participant' && option.participant.id === PI_AGENT_ID && option.token === PI_TOKEN);
+    const brokerValues = pi && !rosterHasPiOption ? {
+      ...values,
+      mentions: values.mentions.filter(mention =>
+        mention.type !== 'participant' || mention.id !== PI_AGENT_ID || mention.token !== PI_TOKEN),
+    } : values;
+    if (delivery === 'mentioned' && brokerValues.mentions.length === 0) {
+      setSendError('Mention a room participant for private delivery.');
+      return;
+    }
     setIsSending(true);
     try {
       const accepted = addressedPi && pi ? await pi.submit(values.text)
-        : addressed && conversation ? await conversation.submit(values) : await onSend(values);
+        : addressed && conversation ? await conversation.submit(brokerValues) : await onSend(brokerValues);
       if (accepted !== false) {
         setText('');
         setCursor(0);

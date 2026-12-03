@@ -51,7 +51,7 @@ const getAccessToken = async () => {
   await new Promise(resolve => setTimeout(resolve, 0));
   return 'synthetic-token';
 };
-async function enter(declaration?: unknown, role: 'human' | 'agent' = 'human') {
+async function enter(declaration?: unknown, role: 'human' | 'agent' = 'human', piRoomTurns = false) {
   const socket = new Socket();
   const createSocket = vi.fn(() => socket);
   render(<Suspense fallback={null}>
@@ -60,7 +60,8 @@ async function enter(declaration?: unknown, role: 'human' | 'agent' = 'human') {
       participantRole={role}
       getAccessToken={getAccessToken}
       createSocket={createSocket}
-      conversationAdmission={declaration} />
+      conversationAdmission={declaration}
+      piRoomTurns={piRoomTurns} />
   </Suspense>);
   fireEvent.click(screen.getByRole('button', { name: 'Enter room' }));
   await waitFor(() => expect(createSocket).toHaveBeenCalledOnce());
@@ -89,7 +90,7 @@ it('requires a closed trusted host admission declaration and human participation
   expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
   expect(http).not.toHaveBeenCalled();
 });
-it('uses the profile once, renders the persisted reply once, and clears conversation state on Leave', async () => {
+it.each([false, true])('sends a Codex turn and renders its persisted reply (Pi enabled: %s)', async (piRoomTurns) => {
   let done = false;
   const bodies: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -97,6 +98,12 @@ it('uses the profile once, renders the persisted reply once, and clears conversa
       bodies.push(JSON.parse(String(init.body)));
       return new Response(JSON.stringify(accepted), { status: 202 });
     }
+    if (url.endsWith('/admission')) return Response.json({
+      profileVersion: 'thought-khoral.room-text-turn.v1',
+      roomId: ready.roomId,
+      agentId: '74686f75-6768-746b-686f-72616c000005',
+      displayName: 'Pi Agent',
+    });
     if (url.includes('/models')) return new Response(JSON.stringify(catalog));
     if (url.includes('/tasks/')) {
       done = true;
@@ -104,11 +111,16 @@ it('uses the profile once, renders the persisted reply once, and clears conversa
     }
     return new Response(JSON.stringify(ready));
   }));
-  const socket = await enter(admission);
+  const socket = await enter(admission, 'human', piRoomTurns);
+  if (piRoomTurns) await screen.findByRole('option', { name: 'Pi Agent' });
   await screen.findByRole('combobox', { name: 'Model' });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Message' }), { target: { value: '@codex-agent hello' } });
+  const text = piRoomTurns ? '@codex-agent please quote "@pi-agent"' : '@codex-agent hello';
+  fireEvent.change(screen.getByRole('combobox', { name: 'Message' }), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  await waitFor(() => expect(bodies).toHaveLength(1));
+  await waitFor(() => expect(bodies).toEqual([expect.objectContaining({
+    text,
+    mentions: [{ type: 'participant', id: CODEX_AGENT_ID, token: 'codex-agent' }],
+  })]));
   expect(socket.sent.map(item => JSON.parse(item).method).filter(method => method === 'chat.send')).toHaveLength(0);
   act(() => socket.receive({ ...message, roomId: ready.roomId }));
   await waitFor(() => expect(done).toBe(true), { timeout: 2000 });
