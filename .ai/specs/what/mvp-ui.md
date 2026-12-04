@@ -90,3 +90,7 @@ This project does not define the contract, add a `room.leave` RPC, create
 durable membership, kick participants, wipe history, validate or persist
 authoritative events, issue identity tokens, operate Keycloak or PostgreSQL,
 run a facilitator, or make unmediated agent/tool calls.
+
+## Multi-agent MVP extension
+
+Under [Decision 010](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/decisions/010-controlled-multi-agent-mvp.md), let authorized humans discover and invoke both admitted agents in the same room. Render agent replies with distinct attribution. Show the authorized agent-to-agent request and correlated result with the requesting and executing agents identified, including after reconnect or reload.
