@@ -84,7 +84,7 @@ export function RoomPage({
       }
     >(),
   );
-  const { events, participants, error, status, send, sendRequest } = useRoomSocket({
+  const { events, participants, skillAgents, error, status, send, sendRequest } = useRoomSocket({
     roomId: activeRoomId,
     getAccessToken,
     createSocket,
@@ -295,8 +295,10 @@ export function RoomPage({
                 {canStartAgentTasks && (
                   <StackItem>
                     <AgentTaskComposer
+                      key={skillAgents.length ? 'room-skills' : 'legacy-task'}
                       roomId={activeRoomId}
                       isConnected={isConnected}
+                      skillAgents={skillAgents}
                       onStart={sendRequest}
                     />
                   </StackItem>

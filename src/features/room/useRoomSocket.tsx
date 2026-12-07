@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
+  CONTRACT_VERSION,
+  ROOM_V2,
   createRpcRequest,
   isRoomEvent,
   isParticipantUpdate,
   projectRoomParticipants,
   readGatewayError,
   readParticipants,
+  readSkillAgents,
   type GatewayError,
   type RoomEvent,
   type RoomParticipant,
+  type RoomSkillAgent,
   type RpcRequest,
 } from '../../api';
 
 export interface RoomWebSocket {
   readonly readyState: number;
+  readonly protocol?: string;
   addEventListener(type: string, listener: EventListenerOrEventListenerObject): void;
   removeEventListener(type: string, listener: EventListenerOrEventListenerObject): void;
   send(data: string): void;
@@ -24,6 +29,7 @@ export interface RoomWebSocket {
 export type AuthenticatedSocketFactory = (
   url: string,
   accessToken: string,
+  protocols: readonly string[],
 ) => RoomWebSocket;
 
 export interface UseRoomSocketOptions {
@@ -73,18 +79,25 @@ export function useRoomSocket({
 }: UseRoomSocketOptions) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [participants, setParticipants] = useState<RoomParticipant[]>([]);
+  const [skillAgents, setSkillAgents] = useState<RoomSkillAgent[]>([]);
   const [error, setError] = useState<GatewayError | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [lastSequence, setLastSequence] = useState(0);
   const socketRef = useRef<RoomWebSocket | null>(null);
   const lastSequenceRef = useRef(0);
+  const roomProtocolRef = useRef<string | null>(null);
+  const acquireToken = useEffectEvent(() => getAccessToken());
+  const openSocket = useEffectEvent((endpoint: string, token: string) =>
+    createSocket(endpoint, token, [ROOM_V2, CONTRACT_VERSION]));
 
   useEffect(() => {
     setEvents([]);
     setParticipants([]);
+    setSkillAgents([]);
     setError(null);
     setLastSequence(0);
     lastSequenceRef.current = 0;
+    roomProtocolRef.current = null;
     if (!roomId) {
       setStatus('disconnected');
     }
@@ -131,15 +144,28 @@ export function useRoomSocket({
     const connect = async () => {
       setStatus(hasConnected ? 'reconnecting' : 'connecting');
       try {
-        const accessToken = await getAccessToken();
+        const accessToken = await acquireToken();
         if (cancelled) {
           return;
         }
 
-        const socket = createSocket(url, accessToken);
+        const socket = openSocket(url, accessToken);
         socketRef.current = socket;
+        let joinId: string | undefined;
+        let closed = false;
+        const isActive = () => !closed && !cancelled && socketRef.current === socket;
 
         const onOpen: EventListener = () => {
+          if (!isActive()) return;
+          const negotiated = socket.protocol === ROOM_V2 ? ROOM_V2 : CONTRACT_VERSION;
+          if (roomProtocolRef.current !== null && roomProtocolRef.current !== negotiated) {
+            lastSequenceRef.current = 0;
+            setLastSequence(0);
+            setEvents([]);
+            setParticipants([]);
+          }
+          roomProtocolRef.current = negotiated;
+          setSkillAgents([]);
           hasConnected = true;
           setStatus('connected');
           setError(null);
@@ -149,9 +175,11 @@ export function useRoomSocket({
             roomId,
             afterSequence > 0 ? { afterSequence } : {},
           );
+          joinId = join.id;
           socket.send(JSON.stringify(join));
         };
         const onMessage: EventListener = (event) => {
+          if (!isActive()) return;
           if (!(event instanceof MessageEvent) || typeof event.data !== 'string') {
             setError({
               code: -32603,
@@ -175,7 +203,7 @@ export function useRoomSocket({
             setError(gatewayError);
             return;
           }
-          if (isRoomEvent(value)) {
+          if (isRoomEvent(value) && (value.contractVersion !== ROOM_V2 || socket.protocol === ROOM_V2)) {
             appendEvents([value]);
             return;
           }
@@ -190,7 +218,11 @@ export function useRoomSocket({
             isRecord(value.result) &&
             Array.isArray(value.result.events)
           ) {
-            appendEvents(value.result.events);
+            appendEvents(value.result.events.filter((candidate) => !isRecord(candidate) ||
+              candidate.contractVersion !== ROOM_V2 || socket.protocol === ROOM_V2));
+            if (value.id === joinId && socket.protocol === ROOM_V2) {
+              setSkillAgents(readSkillAgents(value.result.skillAgents));
+            }
             const joinedParticipants = readParticipants(value.result.participants);
             if (joinedParticipants) {
               setParticipants(joinedParticipants);
@@ -198,13 +230,16 @@ export function useRoomSocket({
           }
         };
         const onClose: EventListener = () => {
-          if (cancelled) {
+          if (!isActive()) {
             return;
           }
+          closed = true;
+          setSkillAgents([]);
           setStatus('reconnecting');
           reconnectTimer = setTimeout(connect, reconnectDelayMs);
         };
         const onError: EventListener = () => {
+          if (!isActive()) return;
           setError({
             code: -32603,
             message: 'The gateway could not complete the request.',
@@ -235,12 +270,16 @@ export function useRoomSocket({
       socketRef.current?.close();
       socketRef.current = null;
     };
-  }, [appendEvents, createSocket, getAccessToken, reconnectDelayMs, roomId, url]);
+  }, [appendEvents, reconnectDelayMs, roomId, url]);
 
   const sendRequest = useCallback(
     (request: RpcRequest) => {
       const socket = socketRef.current;
-      if (!roomId || request.params.roomId !== roomId || !socket || socket.readyState !== WebSocket.OPEN) {
+      const { agentId, skillId } = request.params;
+      const canInvokeSkill = socket?.protocol === ROOM_V2 && request.params.contractVersion === ROOM_V2 &&
+        skillAgents.some((agent) => agent.agentId === agentId && agent.skills.some((skill) => skill === skillId));
+      if (!roomId || request.params.roomId !== roomId || !socket || socket.readyState !== WebSocket.OPEN ||
+          (request.method === 'agent.skill.invoke' && !canInvokeSkill)) {
         setError({
           code: -32603,
           message: 'The gateway could not complete the request.',
@@ -250,12 +289,12 @@ export function useRoomSocket({
       socket.send(JSON.stringify(request));
       return request.params.requestId;
     },
-    [roomId],
+    [roomId, skillAgents],
   );
 
   const send = useCallback(
     (
-      method: Exclude<RpcRequest['method'], 'room.join' | 'agent.task.start'>,
+      method: Exclude<RpcRequest['method'], 'room.join' | 'agent.task.start' | 'agent.skill.invoke'>,
       params: object,
     ) => {
       if (!roomId) {
@@ -270,5 +309,5 @@ export function useRoomSocket({
     [roomId, sendRequest],
   );
 
-  return { events, participants, error, status, lastSequence, send, sendRequest };
+  return { events, participants, skillAgents, error, status, lastSequence, send, sendRequest };
 }

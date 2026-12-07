@@ -73,6 +73,27 @@ remain ordinary chat and are not a UI proposal shortcut.
 
 ## Agent task projection
 
+The authenticated browser adapter offers `n2n.room.v2` and
+`n2n.room.v1` before sending `session.authenticate`. If an older gateway
+cannot select a protocol during the upgrade, the adapter retries once
+without a subprotocol and uses v1 frames. The UI resumes its cursor on the
+same projection and requests a fresh replay when the negotiated room
+version changes. Retained requests, including `room.join`, use v1 frames.
+
+On a negotiated v2 join the gateway supplies `skillAgents`, the
+authenticated human's room-specific agent grants. The composer sends
+`agent.skill.invoke` with the v2 envelope for those choices and explicitly
+labels `publish-brief` as room-wide. It keeps the retained task composer
+available when no v2 choices are present.
+
+The transcript recognizes the requested, succeeded and failed events from
+the [pinned room v2 release](https://github.com/thoughtkhoral/thought-khoral-contracts/releases/tag/n2n-room-v2.0.0).
+It orders transcript entries by persisted sequence, groups each skill's
+lifecycle at its first event, and deduplicates replay by event ID. The
+delegated child shows the requesting agent, the executing agent and a link
+to its parent task. Published briefs expose their event ID for later
+summary requests and citations.
+
 Per root [decision 006](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/decisions/006-agent-task-dispatch.md), the UI consumes additive server-produced agent-task lifecycle events. It projects one card per task in the transcript using gateway-normalized provenance, status, safe failure data, and structured action items. The UI does not dispatch or synthesize task lifecycle events; it only exposes the registered Action Items Agent through the existing participant roster and mention composer.
 
 Root [decision 007](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/decisions/007-a2a-agent-gateway-foundation.md) adds an explicit human `agent.task.start` composer for the pinned local reference agent's `summarize-context` and `extract-action-items` skills. The UI renders only persisted `requested`, meaningful `progressed`, optional `awaiting_external_input`, and terminal task events. It shows source identifiers with results and presents a validated HTTPS handoff as a user-clicked link with instruction and expiry; it never opens an external UX, handles its sensitive form inputs, creates authoritative progress events, or invokes A2A directly. The earlier mention-triggered Action Items path remains distinct.
