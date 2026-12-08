@@ -10,6 +10,14 @@ Safari verified two fixture humans and two shared replies using synthetic
 signed tokens and a loopback mock.
 [Project specifications](.ai/specs/README.md#current-applicability) · [Documentation index](docs/README.md)
 
+This review branch negotiates room v2 with v1 fallback. The composer uses
+requester-scoped skill grants, and the conversation shows linked, attributed
+delegation results and citations. The December 8 packaged rehearsal verified
+both browser sessions. The responsive participant drawer was verified
+separately in Chrome with the roster open and closed.
+See the [workspace UI How](.ai/specs/how/implementation.md#agent-task-projection) for event projection.
+[Room v2 rehearsal](https://github.com/thoughtkhoral/thought-khoral-platform/blob/595fd84201a0a17b3097884db346a4406386a516/docs/room-v2-rehearsal-2026-12-08.md)
+
 [Project documentation](docs/README.md) · [Documentation requirements](.ai/specs/what/public-documentation.md)
 
 <a id="current-workspace-context--2026-11-20"></a>

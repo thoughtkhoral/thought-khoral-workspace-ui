@@ -7,6 +7,16 @@ composer. The provider-isolated Codex browser retry passed with two fixture
 humans.
 [Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
 
+## Controlled room v2
+
+This review branch negotiates room v2 with v1 fallback. The composer uses
+requester-scoped skill grants, and the conversation shows linked, attributed
+delegation results and citations. The December 8 packaged rehearsal verified
+both browser sessions. The responsive participant drawer was verified
+separately in Chrome with the roster open and closed.
+The [workspace UI How](how/implementation.md#agent-task-projection) describes event projection.
+[Room v2 rehearsal](https://github.com/thoughtkhoral/thought-khoral-platform/blob/595fd84201a0a17b3097884db346a4406386a516/docs/room-v2-rehearsal-2026-12-08.md)
+
 ## Pi room text-turn candidate
 
 The Pi composer uses broker admission. Admitted humans can select Pi or type
