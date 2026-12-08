@@ -42,7 +42,7 @@
   Delete requires confirmation, and a successful mutation produces one room
   result message only after the matching persisted event. Cancel is silent.
 - The active collective-memory view is read-only and shows only decisions that the gateway has made active.
-- The conversation roster opens as a PatternFly start-side overlay drawer and lists every known human and agent with its trusted display name, role, and explicit Online or Offline state.
+- The conversation roster opens beside the conversation on wider screens and stacks above it on narrow screens. It lists every known human and agent with its trusted display name, role, and explicit Online or Offline state.
 - The production document title, workspace heading, and accessibility labels identify the product as ThoughtKhoral.
 - The npm package and browser bootstrap namespace use `thought-khoral-workspace-ui` and `thoughtKhoralWorkspace` respectively.
 
@@ -90,3 +90,7 @@ This project does not define the contract, add a `room.leave` RPC, create
 durable membership, kick participants, wipe history, validate or persist
 authoritative events, issue identity tokens, operate Keycloak or PostgreSQL,
 run a facilitator, or make unmediated agent/tool calls.
+
+## Multi-agent MVP extension
+
+Under [Decision 010](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/decisions/010-controlled-multi-agent-mvp.md), let authorized humans discover and invoke both admitted agents in the same room. Render agent replies with distinct attribution. Show the authorized agent-to-agent request and correlated result with the requesting and executing agents identified, including after reconnect or reload.

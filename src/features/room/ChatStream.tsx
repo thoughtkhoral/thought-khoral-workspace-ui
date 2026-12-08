@@ -6,7 +6,7 @@ import ChatbotFooter from '@patternfly/chatbot/dist/dynamic/ChatbotFooter';
 import Message from '@patternfly/chatbot/dist/dynamic/Message';
 import MessageBox from '@patternfly/chatbot/dist/dynamic/MessageBox';
 import { Alert, AlertActionCloseButton } from '@patternfly/react-core';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 
 import type { ChatMention, ChatSendValues, RoomAgentTask, RoomEvent, RoomMessage, RoomParticipant } from '../../api';
 import './ChatStream.css';
@@ -105,6 +105,100 @@ export function ChatStream({
     citedEvent.focus({ preventScroll: true });
   };
 
+  const sourceById = new Map(sourceEvents.map((event) => [event.eventId, event]));
+  const represented = new Set(messages.map((message) => message.eventId));
+  const taskIds = new Set(tasks.map((task) => task.id));
+  const transcript: { id: string; sequence: number; node: ReactNode }[] = messages.map((message) => ({
+    id: message.eventId,
+    sequence: sourceById.get(message.eventId)?.sequence ?? Infinity,
+    node: (
+      <Message
+        id={message.eventId}
+        tabIndex={-1}
+        role={message.actor.role === 'human' ? 'user' : 'bot'}
+        alignment={message.actor.role === 'human' ? 'end' : 'start'}
+        name={message.actor.displayName ?? (message.actor.role === 'human' ? 'Human participant' : 'Agent participant')}
+        timestamp={message.occurredAt}
+      >
+        <>
+          {messageContent(message)}
+          {message.delivery === 'mentioned' && (
+            <span className="thought-khoral-targeted-delivery">Mentioned participants only</span>
+          )}
+        </>
+      </Message>
+    ),
+  }));
+  for (const task of tasks) {
+    const events = task.events ?? [];
+    let firstSequence = Infinity;
+    for (const event of events) {
+      represented.add(event.eventId);
+      firstSequence = Math.min(firstSequence, sourceById.get(event.eventId)?.sequence ?? Infinity);
+    }
+    const roomSkill = events.some((event) => event.eventType.startsWith('agent.skill.'));
+    const nameOf = (actor: RoomAgentTask['agent']) => actor.displayName ??
+      participants.find((participant) => participant.id === actor.id)?.displayName ?? actor.id;
+    const agentName = roomSkill ? nameOf(task.agent) : 'Reference Agent';
+    const published = task.skillId === 'publish-brief' &&
+      events.find((event) => event.eventType === 'agent.skill.succeeded');
+    const parentId = task.delegation?.parentTaskId;
+    const id = `room-task-${task.id}`;
+    transcript.push({
+      id, sequence: firstSequence,
+      node: (
+        <section id={id} tabIndex={-1} role="status" aria-label={`${agentName} task ${task.status}`} className="thought-khoral-agent-task">
+          <strong>{task.skillId ? `${agentName}: ${task.skillId}` : 'Action Items'}: {task.status}</strong>
+          {task.requestedBy && <div>Requested by {nameOf(task.requestedBy)}</div>}
+          {parentId && taskIds.has(parentId) && (
+            <button type="button" onClick={() => focusCitation(`room-task-${parentId}`)}>Parent task</button>
+          )}
+          {events.map(event => (
+            <div key={event.eventId} id={event.eventId} tabIndex={-1}>
+              {event.eventType.split('.').at(-1)} · {event.occurredAt}
+            </div>
+          ))}
+          {task.phase && <div>Phase: {task.phase}</div>}
+          {task.progressText && <div>{task.progressText}{task.percent !== undefined ? ` (${task.percent}%)` : ''}</div>}
+          {task.summary && <p>{task.summary}</p>}
+          {published && <div>Brief event ID <code>{published.eventId}</code></div>}
+          {task.actionItems.map((item) => <div key={item.text}>{item.text}{item.owner ? ` — ${item.owner}` : ''}{item.due ? ` (${item.due})` : ''}</div>)}
+          {task.citations && task.citations.length > 0 && (
+            <div className="thought-khoral-agent-task-citations">
+              {task.citations.map((citation, index) => (
+                <button type="button" key={citation} onClick={() => focusCitation(citation)}>
+                  Citation {index + 1}
+                </button>
+              ))}
+            </div>
+          )}
+          {task.handoff && (
+            <div>
+              <p>{task.handoff.instruction}</p>
+              <a href={task.handoff.url} target="_blank" rel="noopener noreferrer">
+                Continue at {task.handoff.host}
+              </a>
+            </div>
+          )}
+          {task.failureCode && <div>Task failed: {task.failureCode}</div>}
+        </section>
+      ),
+    });
+  }
+  for (const event of sourceById.values()) {
+    if (represented.has(event.eventId)) continue;
+    transcript.push({
+      id: event.eventId,
+      sequence: event.sequence,
+      node: (
+        <div id={event.eventId} tabIndex={-1}>
+          {event.eventType} · {event.occurredAt}
+        </div>
+      ),
+    });
+  }
+  transcript.sort((left, right) => left.sequence - right.sequence);
+
   return (
     <Chatbot
       displayMode={ChatbotDisplayMode.embedded}
@@ -117,67 +211,7 @@ export function ChatStream({
           announcement={messages.at(-1)?.text}
           enableSmartScroll
         >
-          {messages.map((message) => (
-            <Message
-              key={message.eventId}
-              id={message.eventId}
-              tabIndex={-1}
-              role={message.actor.role === 'human' ? 'user' : 'bot'}
-              alignment={message.actor.role === 'human' ? 'end' : 'start'}
-              name={
-                message.actor.displayName ??
-                (message.actor.role === 'human'
-                  ? 'Human participant'
-                  : 'Agent participant')
-              }
-              timestamp={message.occurredAt}
-              >
-                <>
-                  {messageContent(message)}
-                  {message.delivery === 'mentioned' && (
-                    <span className="thought-khoral-targeted-delivery">Mentioned participants only</span>
-                  )}
-                </>
-              </Message>
-          ))}
-          {tasks.map((task) => (
-            <section key={task.id} role="status" aria-label={`Reference Agent task ${task.status}`} className="thought-khoral-agent-task">
-              <strong>{task.skillId ? `Reference Agent: ${task.skillId}` : 'Action Items'}: {task.status}</strong>
-              {task.events?.map(event => (
-                <div key={event.eventId} id={event.eventId} tabIndex={-1}>
-                  {event.eventType.slice('agent.task.'.length)} · {event.occurredAt}
-                </div>
-              ))}
-              {task.phase && <div>Phase: {task.phase}</div>}
-              {task.progressText && <div>{task.progressText}{task.percent !== undefined ? ` (${task.percent}%)` : ''}</div>}
-              {task.summary && <p>{task.summary}</p>}
-              {task.actionItems.map((item) => <div key={item.text}>{item.text}{item.owner ? ` — ${item.owner}` : ''}{item.due ? ` (${item.due})` : ''}</div>)}
-              {task.citations && task.citations.length > 0 && (
-                <div className="thought-khoral-agent-task-citations">
-                  {task.citations.map((citation, index) => (
-                    <button type="button" key={citation} onClick={() => focusCitation(citation)}>
-                      Citation {index + 1}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {task.handoff && (
-                <div>
-                  <p>{task.handoff.instruction}</p>
-                  <a href={task.handoff.url} target="_blank" rel="noopener noreferrer">
-                    Continue at {task.handoff.host}
-                  </a>
-                </div>
-              )}
-              {task.failureCode && <div>Task failed: {task.failureCode}</div>}
-            </section>
-          ))}
-          {sourceEvents.filter(event => !messages.some(message => message.eventId === event.eventId) &&
-            !tasks.some(task => task.events?.some(source => source.eventId === event.eventId))).map(event => (
-            <div key={event.eventId} id={event.eventId} tabIndex={-1}>
-              {event.eventType} · {event.occurredAt}
-            </div>
-          ))}
+          {transcript.map(({ id, node }) => <Fragment key={id}>{node}</Fragment>)}
         </MessageBox>
       </ChatbotContent>
       <ChatbotFooter>

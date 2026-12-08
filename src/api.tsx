@@ -3,10 +3,18 @@ import { Alert } from '@patternfly/react-core';
 import type { Decision, ParticipantRole } from './features/decisions/DecisionCard';
 
 export const CONTRACT_VERSION = 'n2n.room.v1' as const;
+export const ROOM_V2 = 'n2n.room.v2' as const;
 export const REFERENCE_AGENT_ID = '74686f75-6768-746b-686f-72616c000003' as const;
 export const AGENT_TASK_SKILLS = ['summarize-context', 'extract-action-items'] as const;
+const ROOM_SKILLS = ['publish-brief', 'request-summary', 'summarize-context'] as const;
 
 export type AgentTaskSkill = (typeof AGENT_TASK_SKILLS)[number];
+export type RoomSkill = (typeof ROOM_SKILLS)[number];
+export interface RoomSkillAgent {
+  agentId: string;
+  displayName: string;
+  skills: RoomSkill[];
+}
 export type AgentTaskPhase =
   | 'accepted'
   | 'retrieving-context'
@@ -26,7 +34,10 @@ export type RoomEventType =
   | 'agent.task.progressed'
   | 'agent.task.awaiting_external_input'
   | 'agent.task.succeeded'
-  | 'agent.task.failed';
+  | 'agent.task.failed'
+  | 'agent.skill.requested'
+  | 'agent.skill.succeeded'
+  | 'agent.skill.failed';
 
 export interface RoomActor {
   id: string;
@@ -54,7 +65,7 @@ export interface ChatSendValues {
 }
 
 export interface RoomEvent {
-  contractVersion: typeof CONTRACT_VERSION;
+  contractVersion: typeof CONTRACT_VERSION | typeof ROOM_V2;
   requestId: string;
   roomId: string;
   occurredAt: string;
@@ -94,7 +105,13 @@ export interface RoomAgentTask {
     | 'succeeded'
     | 'failed';
   actionItems: ActionItem[];
-  skillId?: AgentTaskSkill;
+  skillId?: AgentTaskSkill | RoomSkill;
+  requestedBy?: RoomActor;
+  delegation?: {
+    parentTaskId: string;
+    requestId: string;
+    sourceEventId: string;
+  };
   phase?: AgentTaskPhase;
   progressText?: string;
   percent?: number;
@@ -142,9 +159,10 @@ export interface RpcRequest {
     | 'decision.propose'
     | 'decision.transition'
     | 'decision.delete'
-    | 'agent.task.start';
+    | 'agent.task.start'
+    | 'agent.skill.invoke';
   params: Record<string, unknown> & {
-    contractVersion: typeof CONTRACT_VERSION;
+    contractVersion: typeof CONTRACT_VERSION | typeof ROOM_V2;
     requestId: string;
     roomId: string;
     occurredAt: string;
@@ -192,6 +210,31 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 
 function isUuid(value: unknown): value is string {
   return typeof value === 'string' && uuidPattern.test(value);
+}
+
+// Room v2 uses canonical UUID text, including the pinned agent identifiers
+// and the nil delegation request ID admitted by the broker.
+function isRoomUuid(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+}
+
+export function readSkillAgents(value: unknown): RoomSkillAgent[] {
+  if (!Array.isArray(value)) return [];
+  const agents = new Set<string>();
+  const accepted: RoomSkillAgent[] = [];
+  for (const row of value) {
+    if (!isRecord(row) || !hasExactKeys(row, ['agentId', 'displayName', 'skills']) ||
+        !isRoomUuid(row.agentId) || agents.has(row.agentId) ||
+        typeof row.displayName !== 'string' || !row.displayName.trim() || row.displayName.length > 128 ||
+        !Array.isArray(row.skills) || row.skills.length === 0 ||
+        new Set(row.skills).size !== row.skills.length ||
+        !row.skills.every((skill) => ROOM_SKILLS.includes(skill))) {
+      return [];
+    }
+    agents.add(row.agentId);
+    accepted.push({ agentId: row.agentId, displayName: row.displayName, skills: row.skills });
+  }
+  return accepted;
 }
 
 function isExternalTaskCore(value: unknown): value is Record<string, unknown> {
@@ -299,6 +342,7 @@ export function isRoomEvent(value: unknown): value is RoomEvent {
     return false;
   }
 
+  if (value.contractVersion === ROOM_V2) return isRoomSkillEvent(value, value.actor, value.payload);
   const hasValidEnvelope = (
     value.contractVersion === CONTRACT_VERSION &&
     typeof value.requestId === 'string' &&
@@ -331,6 +375,43 @@ export function isRoomEvent(value: unknown): value is RoomEvent {
   }
   if (isExternal) return hasExternalActor;
   return !('skillId' in value.payload || 'contextRevision' in value.payload || value.payload.agentId === REFERENCE_AGENT_ID);
+}
+
+const skillLinkKeys = ['parentTaskId', 'delegationRequestId', 'sourceEventId'] as const;
+const skillTaskKeys = ['taskId', 'agentId', 'skillId'];
+
+function isRoomSkillEvent(
+  event: Record<string, unknown>,
+  actor: Record<string, unknown>,
+  payload: Record<string, unknown>,
+): boolean {
+  if (!hasExactKeys(event, ['contractVersion', 'requestId', 'roomId', 'occurredAt',
+    'sequence', 'eventId', 'eventType', 'actor', 'payload']) ||
+    !hasExactKeys(actor, actor.displayName === undefined ? ['id', 'role'] : ['id', 'role', 'displayName']) ||
+    ![event.requestId, event.roomId, event.eventId, actor.id, payload.taskId, payload.agentId].every(isRoomUuid) ||
+    typeof event.occurredAt !== 'string' || !Number.isFinite(Date.parse(event.occurredAt)) ||
+    typeof event.sequence !== 'number' || !Number.isSafeInteger(event.sequence) || event.sequence < 1 ||
+    !ROOM_SKILLS.includes(payload.skillId as RoomSkill)) return false;
+
+  const linked = skillLinkKeys.some((key) => key in payload);
+  if (linked && (payload.skillId !== 'summarize-context' ||
+      !skillLinkKeys.every((key) => isRoomUuid(payload[key])) ||
+      payload.parentTaskId === payload.taskId)) return false;
+  const keys = linked ? [...skillTaskKeys, ...skillLinkKeys] : skillTaskKeys;
+  if (event.eventType === 'agent.skill.requested') {
+    return hasExactKeys(payload, keys) &&
+      (linked ? actor.role === 'agent' && actor.id !== payload.agentId : actor.role === 'human');
+  }
+  if (actor.role !== 'agent' || actor.id !== payload.agentId) return false;
+  if (event.eventType === 'agent.skill.succeeded') {
+    const { text, citations } = payload;
+    return hasExactKeys(payload, [...keys, 'text', 'citations']) &&
+      typeof text === 'string' && text.length > 0 && !text.includes('\0') && [...text].length <= 8_000 &&
+      Array.isArray(citations) && citations.length <= 100 && citations.every(isRoomUuid) &&
+      new Set(citations).size === citations.length;
+  }
+  return event.eventType === 'agent.skill.failed' && hasExactKeys(payload, [...keys, 'code']) &&
+    (payload.code === 'invalid_task_input' || payload.code === 'execution_failed' || payload.code === 'authorization_revoked');
 }
 
 function isParticipant(value: unknown): value is RoomParticipant {
@@ -416,11 +497,11 @@ export function createRpcRequest(
     id: requestId,
     method,
     params: {
-      contractVersion: CONTRACT_VERSION,
+      ...methodParams,
+      contractVersion: method === 'agent.skill.invoke' ? ROOM_V2 : CONTRACT_VERSION,
       requestId,
       roomId,
       occurredAt: new Date().toISOString(),
-      ...methodParams,
     },
   };
 }
@@ -567,10 +648,18 @@ export function projectRoomEvents(events: readonly RoomEvent[]): RoomProjection 
   const messages: RoomMessage[] = [];
   const decisions = new Map<string, Decision>();
   const tasks = new Map<string, RoomAgentTask>();
+  const seen = new Set<string>();
 
   for (const event of [...events].sort(
     (left, right) => left.sequence - right.sequence,
   )) {
+    if (event.contractVersion === ROOM_V2) {
+      if (!seen.has(event.eventId) && isRoomEvent(event)) {
+        seen.add(event.eventId);
+        projectRoomSkillEvent(tasks, event);
+      }
+      continue;
+    }
     if (event.eventType === 'message.created') {
       const text = readString(event.payload.text);
       if (text) {
@@ -696,4 +785,44 @@ export function projectRoomEvents(events: readonly RoomEvent[]): RoomProjection 
     })),
     participants: projectRoomParticipants(events),
   };
+}
+
+function projectRoomSkillEvent(tasks: Map<string, RoomAgentTask>, event: RoomEvent) {
+  const payload = event.payload;
+  const id = payload.taskId as string;
+  const skillId = payload.skillId as RoomSkill;
+  const agentId = payload.agentId as string;
+  const delegation = typeof payload.parentTaskId === 'string' ? {
+    parentTaskId: payload.parentTaskId,
+    requestId: payload.delegationRequestId as string,
+    sourceEventId: payload.sourceEventId as string,
+  } : undefined;
+  const prior = tasks.get(id);
+  if (prior && (!prior.events?.some((source) => source.eventType === 'agent.skill.requested') ||
+      prior.agent.id !== agentId || prior.skillId !== skillId || prior.status !== 'requested' ||
+      prior.delegation?.parentTaskId !== delegation?.parentTaskId ||
+      prior.delegation?.requestId !== delegation?.requestId ||
+      prior.delegation?.sourceEventId !== delegation?.sourceEventId)) return;
+
+  const requested = event.eventType === 'agent.skill.requested';
+  if (prior && requested) return;
+  const displayName = (agent: string) => agent === REFERENCE_AGENT_ID ? 'Reference Agent' : 'Brief Agent';
+  const agent: RoomActor = requested
+    ? { id: agentId, role: 'agent', displayName: displayName(agentId) }
+    : { ...event.actor, displayName: event.actor.displayName ?? displayName(agentId) };
+  const requester = requested ? {
+    ...event.actor,
+    displayName: event.actor.displayName ??
+      (event.actor.role === 'agent' ? displayName(event.actor.id) : fallbackDisplayName(event.actor)),
+  } : prior?.requestedBy;
+  tasks.set(id, {
+    id, agent, skillId, delegation, requestedBy: requester,
+    invocationEventId: requested ? event.eventId : prior?.invocationEventId,
+    events: [...(prior?.events ?? []), { eventId: event.eventId, eventType: event.eventType, occurredAt: event.occurredAt }],
+    status: event.eventType.slice('agent.skill.'.length) as RoomAgentTask['status'],
+    actionItems: [],
+    summary: readString(payload.text) ?? undefined,
+    citations: readStringArray(payload.citations) ?? undefined,
+    failureCode: readString(payload.code) ?? undefined,
+  });
 }

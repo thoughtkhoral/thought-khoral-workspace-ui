@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { ParticipantDrawer } from './ParticipantDrawer';
 
@@ -19,6 +19,25 @@ const participants = [
 ];
 
 describe('ParticipantDrawer', () => {
+  afterEach(cleanup);
+
+  it('lays out the open roster inline and keeps the conversation mounted when it closes', () => {
+    const onClose = () => undefined;
+    const drawer = (isExpanded: boolean) => (
+      <ParticipantDrawer participants={participants} isExpanded={isExpanded} onClose={onClose}>
+        <main>Conversation</main>
+      </ParticipantDrawer>
+    );
+    const { rerender } = render(drawer(true));
+    const conversation = screen.getByText('Conversation');
+    expect(conversation.closest('.pf-v6-c-drawer')?.classList.contains('pf-m-inline')).toBe(true);
+    expect(screen.getByLabelText('Participants')).toBeTruthy();
+
+    rerender(drawer(false));
+    expect(screen.queryByLabelText('Participants')).toBeNull();
+    expect(screen.getByText('Conversation')).toBe(conversation);
+  });
+
   it('shows all participants with roles and explicit presence text', () => {
     render(
       <ParticipantDrawer

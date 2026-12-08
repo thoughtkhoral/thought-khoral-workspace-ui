@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { projectRoomEvents, type RoomEvent, type RoomAgentTask, type RoomParticipant } from '../../api';
+import { isRoomEvent, projectRoomEvents, REFERENCE_AGENT_ID, type RoomEvent, type RoomAgentTask, type RoomParticipant } from '../../api';
 import { DecisionCard } from '../decisions/DecisionCard';
 import { ChatStream } from './ChatStream';
 
@@ -29,6 +29,58 @@ describe('ChatStream', () => {
         unobserve() {}
       },
     );
+  });
+
+  it('links a delegated child to its requesting agent and renders ordered, deduplicated replay', async () => {
+    const user = userEvent.setup();
+    const brief = '20000000-0000-4000-8000-000000000001';
+    const human = '30000000-0000-4000-8000-000000000001';
+    const parentTaskId = '40000000-0000-4000-8000-000000000001';
+    const taskId = '40000000-0000-4000-8000-000000000002';
+    const sourceEventId = '50000000-0000-4000-8000-000000000001';
+    const linkage = { parentTaskId, sourceEventId, delegationRequestId: '60000000-0000-4000-8000-000000000001' };
+    const event = (sequence: number, eventType: RoomEvent['eventType'], actor: RoomEvent['actor'], payload: RoomEvent['payload']): RoomEvent => ({
+      contractVersion: eventType.startsWith('agent.skill.') ? 'n2n.room.v2' : 'n2n.room.v1',
+      roomId: '10000000-0000-4000-8000-000000000001',
+      requestId: '70000000-0000-4000-8000-000000000001',
+      eventId: `50000000-0000-4000-8000-00000000000${sequence}`,
+      sequence, occurredAt: '2026-12-07T12:00:00Z', eventType, actor, payload,
+    });
+    const published = event(1, 'agent.skill.succeeded', { id: brief, role: 'agent' }, {
+      taskId: '40000000-0000-4000-8000-000000000003', agentId: brief, skillId: 'publish-brief',
+      text: 'Published brief', citations: [],
+    });
+    const parent = event(2, 'agent.skill.requested', { id: human, role: 'human', displayName: 'Maya' }, {
+      taskId: parentTaskId, agentId: brief, skillId: 'request-summary',
+    });
+    const message = event(3, 'message.created', { id: human, role: 'human' }, { text: 'Between the two requests' });
+    const child = event(4, 'agent.skill.requested', { id: brief, role: 'agent' }, {
+      taskId, agentId: REFERENCE_AGENT_ID, skillId: 'summarize-context', ...linkage,
+    });
+    const result = event(5, 'agent.skill.succeeded', { id: REFERENCE_AGENT_ID, role: 'agent' }, {
+      ...child.payload, text: 'Cited result', citations: [sourceEventId],
+    });
+    const failed = event(6, 'agent.skill.failed', { id: REFERENCE_AGENT_ID, role: 'agent' }, {
+      taskId: '40000000-0000-4000-8000-000000000004', agentId: REFERENCE_AGENT_ID,
+      skillId: 'summarize-context', code: 'authorization_revoked',
+    });
+    const events = [result, child, message, published, parent, result, failed];
+    expect(events.every(isRoomEvent)).toBe(true);
+    expect(isRoomEvent({ ...child, payload: { ...child.payload, input: 'private input' } })).toBe(false);
+    expect(isRoomEvent({ ...result, actor: { id: brief, role: 'agent' } })).toBe(false);
+    expect(isRoomEvent({ ...child, contractVersion: 'n2n.room.v1' })).toBe(false);
+    const room = projectRoomEvents(events);
+    render(<ChatStream messages={room.messages} tasks={room.tasks} sourceEvents={events} participants={participants} isConnected onSendMessage={() => undefined} />);
+    expect(screen.getByText('Cited result')).toBeTruthy();
+    const delegated = screen.getByRole('status', { name: 'Reference Agent task succeeded' });
+    expect(within(delegated).getByText('Requested by Brief Agent')).toBeTruthy();
+    expect(screen.getByText(/Task failed: authorization_revoked/)).toBeTruthy();
+    expect(screen.getAllByText('Cited result')).toHaveLength(1);
+    expect(document.getElementById(message.eventId)!.compareDocumentPosition(delegated) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const parentCard = document.getElementById(`room-task-${parentTaskId}`)!;
+    parentCard.scrollIntoView = vi.fn();
+    await user.click(within(delegated).getByRole('button', { name: 'Parent task' }));
+    expect(document.activeElement).toBe(parentCard);
   });
 
   it('focuses every persisted lifecycle source, including the human invocation', async () => {

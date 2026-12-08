@@ -1,0 +1,22 @@
+.thought-khoral-participant-content {
+  min-inline-size: 0;
+}
+
+/* PatternFly's inline drawer starts at 48rem. Stack it below that breakpoint. */
+@media (width < 48rem) {
+  .thought-khoral-participant-drawer > .pf-v6-c-drawer__main {
+    flex-direction: column;
+  }
+
+  .thought-khoral-participant-drawer.pf-m-inline.pf-m-panel-left
+    > .pf-v6-c-drawer__main > .thought-khoral-participant-panel {
+    flex: 0 0 auto;
+    max-block-size: 40dvh;
+    margin-inline-end: 0;
+  }
+
+  .thought-khoral-participant-drawer > .pf-v6-c-drawer__main > .thought-khoral-participant-content {
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+}

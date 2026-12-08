@@ -8,6 +8,28 @@ import { AgentTaskComposer } from './AgentTaskComposer';
 describe('AgentTaskComposer', () => {
   vitestAfterEach(cleanup);
 
+  it('offers only admitted skills and makes brief publication scope explicit', async () => {
+    const roomId = '10000000-0000-4000-8000-000000000001';
+    const briefId = '20000000-0000-4000-8000-000000000001';
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    render(<AgentTaskComposer roomId={roomId} isConnected onStart={onStart} skillAgents={[
+      { agentId: briefId, displayName: 'Brief Agent', skills: ['publish-brief'] },
+      { agentId: REFERENCE_AGENT_ID, displayName: 'Reference Agent', skills: ['summarize-context'] },
+    ]} />);
+    expect(screen.getByText(/visible to everyone in the room/i)).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'request-summary' })).toBeNull();
+    await user.type(screen.getByLabelText('Agent task input'), 'Fixture brief');
+    await user.click(screen.getByRole('button', { name: 'Start agent task' }));
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'agent.skill.invoke',
+      params: expect.objectContaining({ contractVersion: 'n2n.room.v2', agentId: briefId, skillId: 'publish-brief', input: 'Fixture brief' }),
+    }));
+    await user.selectOptions(screen.getByLabelText('Agent'), REFERENCE_AGENT_ID);
+    expect((screen.getByLabelText('Agent task skill') as HTMLSelectElement).value).toBe('summarize-context');
+    expect(screen.queryByText(/visible to everyone in the room/i)).toBeNull();
+  });
+
   it('lets a human submit only the registered agent and approved skill with trimmed input', async () => {
     const user = userEvent.setup();
     const onStart = vi.fn();

@@ -17,6 +17,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import type { RoomParticipant } from '../../api';
 import { CODEX_AGENT_ID, type ConversationAdmission } from '../room/conversationApi';
+import './ParticipantDrawer.css';
 
 export interface ParticipantDrawerProps {
   participants: readonly RoomParticipant[];
@@ -85,6 +86,7 @@ export function ParticipantDrawer({
 
   const panelContent = (
     <DrawerPanelContent
+      className="thought-khoral-participant-panel"
       id="conversation-participants-panel"
       minSize="18rem"
       defaultSize="22rem"
@@ -116,8 +118,8 @@ export function ParticipantDrawer({
   );
 
   return (
-    <Drawer isExpanded={isExpanded} position="start">
-      <DrawerContent panelContent={isExpanded ? panelContent : null}>
+    <Drawer className="thought-khoral-participant-drawer" isExpanded={isExpanded} isInline position="start">
+      <DrawerContent className="thought-khoral-participant-content" panelContent={isExpanded ? panelContent : null}>
         <DrawerContentBody>{children}</DrawerContentBody>
       </DrawerContent>
     </Drawer>
