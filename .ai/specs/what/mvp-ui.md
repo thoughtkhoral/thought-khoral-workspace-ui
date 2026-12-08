@@ -42,7 +42,7 @@
   Delete requires confirmation, and a successful mutation produces one room
   result message only after the matching persisted event. Cancel is silent.
 - The active collective-memory view is read-only and shows only decisions that the gateway has made active.
-- The conversation roster opens as a PatternFly start-side overlay drawer and lists every known human and agent with its trusted display name, role, and explicit Online or Offline state.
+- The conversation roster opens beside the conversation on wider screens and stacks above it on narrow screens. It lists every known human and agent with its trusted display name, role, and explicit Online or Offline state.
 - The production document title, workspace heading, and accessibility labels identify the product as ThoughtKhoral.
 - The npm package and browser bootstrap namespace use `thought-khoral-workspace-ui` and `thoughtKhoralWorkspace` respectively.
 
